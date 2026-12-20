@@ -118,39 +118,52 @@ def search_reports_by_phone(phone):
     phone = phone.strip()
     return [r for r in reports if phone in str(r.get("phone", "")) or phone in str(r.get("evidence", ""))]
 
-# ---------- Channel join စစ်ဆေး ----------
+# ---------- Channel join စစ်ဆေး (ပြင်ဆင်ပြီး) ----------
 async def is_joined(context: ContextTypes.DEFAULT_TYPE, user_id: int) -> bool:
     try:
         member = await context.bot.get_chat_member(CHANNEL_ID, user_id)
-        return member.status not in ("left", "kicked")
+        # creator, administrator, member ဆိုရင် join ပြီးသား
+        return member.status in ("creator", "administrator", "member", "restricted")
     except Exception as e:
         logger.warning(f"Join check error: {e}")
         return False
+
+# ---------- Join မဝင်ရင် ပြမယ့် စာ + ခလုတ် ----------
+async def show_join_prompt(update: Update, context: ContextTypes.DEFAULT_TYPE, from_callback=False):
+    kb = [
+        [InlineKeyboardButton("📢 Channel Join လုပ်ရန်", url="https://t.me/Skyblue021")],
+        [InlineKeyboardButton("✅ Join ပြီးပါပြီ", callback_data="check_join")]
+    ]
+    text = (
+        "⚠️ Bot ကို အသုံးပြုရန် အောက်ပါ Channel ကို အရင် Join ပေးပါ။\n\n"
+        "1️⃣ အောက်က '📢 Channel Join လုပ်ရန်' ကို နှိပ်ပါ\n"
+        "2️⃣ Channel ထဲ ဝင်ပြီးရင် '✅ Join ပြီးပါပြီ' ကို နှိပ်ပါ"
+    )
+    if from_callback:
+        await update.callback_query.message.reply_text(text, reply_markup=InlineKeyboardMarkup(kb))
+    else:
+        await update.message.reply_text(text, reply_markup=InlineKeyboardMarkup(kb))
 
 # ---------- /start ----------
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.effective_user.id
     save_user(user_id)
     if not await is_joined(context, user_id):
-        kb = [
-            [InlineKeyboardButton("📢 Channel Join လုပ်ရန်", url="https://t.me/Skyblue021")],
-            [InlineKeyboardButton("✅ Join ပြီးပါပြီ", callback_data="check_join")]
-        ]
-        await update.message.reply_text(
-            "⚠️ Bot ကို အသုံးပြုရန် အောက်ပါ channel ကို အရင် join ပေးပါ။",
-            reply_markup=InlineKeyboardMarkup(kb)
-        )
+        await show_join_prompt(update, context)
         return
     await show_main_menu(update, context)
 
-# ---------- Join စစ်ဆေး ----------
+# ---------- Join စစ်ဆေး (button) ----------
 async def check_join(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
     user_id = query.from_user.id
     save_user(user_id)
     if not await is_joined(context, user_id):
-        await query.message.reply_text("❌ Channel ကို join မလုပ်ရသေးပါ။ join ပြီးမှ ထပ်နှိပ်ပါ။")
+        await query.message.reply_text(
+            "❌ Channel ကို Join မလုပ်ရသေးပါ။\n"
+            "Join လုပ်ပြီးမှ '✅ Join ပြီးပါပြီ' ကို ထပ်နှိပ်ပါ။"
+        )
         return
     await query.message.reply_text("✅ Join ပြီးပါပြီ။")
     await show_main_menu(update, context, from_callback=True)
@@ -175,22 +188,26 @@ async def show_main_menu(update: Update, context: ContextTypes.DEFAULT_TYPE, fro
 async def type_money(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
-    user_state[query.from_user.id] = {"step": "waiting_scammer_tg_id", "case": "💰 ငွေကြေးလိမ်လည်မှု"}
+    user_state[query.from_user.id] = {"step": "waiting_scammer_username", "case": "💰 ငွေကြေးလိမ်လည်မှု"}
     await query.message.reply_text(
         "💰 **ငွေကြေးလိမ်လည်မှု တိုင်ကြားခြင်း**\n\n"
-        "🆔 1️⃣ **လိမ်လည်သူ၏ Telegram ID (နံပါတ်)** ကို ပို့ပေးပါ။\n"
-        "ဥပမာ: `123456789`"
+        "👤 1️⃣ **လိမ်လည်သူ၏ Telegram Username နှင့် ID** ကို အတူတကွ ပို့ပေးပါ။\n\n"
+        "📌 ဥပမာ: `@knllkk21 1283773`\n"
+        "_(ID ကို @userinfobot ကနေ ယူပါ)_",
+        parse_mode="Markdown"
     )
 
 # ---------- Type Select: Game ----------
 async def type_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
-    user_state[query.from_user.id] = {"step": "waiting_scammer_tg_id", "case": "🎮 MLBB/PUBG အကောင့်လိမ်လည်မှု"}
+    user_state[query.from_user.id] = {"step": "waiting_scammer_username", "case": "🎮 MLBB/PUBG အကောင့်လိမ်လည်မှု"}
     await query.message.reply_text(
         "🎮 **MLBB / PUBG အကောင့်လိမ်လည်မှု တိုင်ကြားခြင်း**\n\n"
-        "🆔 1️⃣ **လိမ်လည်သူ၏ Telegram ID (နံပါတ်)** ကို ပို့ပေးပါ။\n"
-        "ဥပမာ: `123456789`"
+        "👤 1️⃣ **လိမ်လည်သူ၏ Telegram Username နှင့် ID** ကို အတူတကွ ပို့ပေးပါ။\n\n"
+        "📌 ဥပမာ: `@knllkk21 1283773`\n"
+        "_(ID ကို @userinfobot ကနေ ယူပါ)_",
+        parse_mode="Markdown"
     )
 
 # ---------- View Scam List ----------
@@ -247,7 +264,7 @@ async def search_tg(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await query.answer()
     user_state[query.from_user.id] = {"step": "waiting_search_tg"}
     await query.message.reply_text("🆔 ရှာဖွေလိုသော **Telegram ID** ကို ပို့ပေးပါ။\nဥပမာ: `123456789`")
-    # ---------- Not Scam button (user) ----------
+# ---------- Not Scam button (user) ----------
 async def notscam_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
@@ -323,7 +340,7 @@ async def receive_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not state:
         return
     if not await is_joined(context, user_id):
-        await update.message.reply_text("⚠️ Channel ကို join မလုပ်ရသေးပါ။")
+        await update.message.reply_text("⚠️ Channel ကို Join မလုပ်ရသေးပါ။ Join ပြီးမှ ထပ်ပို့ပါ။")
         return
     step = state.get("step")
 
@@ -377,27 +394,40 @@ async def receive_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(text_out, parse_mode="Markdown")
         return
 
-    # --- Scammer Telegram ID ---
-    if step == "waiting_scammer_tg_id":
-        text = update.message.text.strip() if update.message.text else ""
-        if not text.isdigit():
-            await update.message.reply_text("❌ Telegram ID သည် နံပါတ်သာ ဖြစ်ရပါမယ်။ ထပ်ပို့ပါ။")
+    # --- Scammer Username + ID ---
+    if step == "waiting_scammer_username":
+        raw = update.message.text.strip() if update.message.text else ""
+        if not raw:
+            await update.message.reply_text("❌ Username နှင့် ID ထည့်ပေးပါ။")
             return
-        state["scammer_id"] = text
-        state["step"] = "waiting_scammer_name"
-        await update.message.reply_text(
-            "✅ ID လက်ခံပြီးပါပြီ။\n\n"
-            "👤 2️⃣ **လိမ်လည်သူ၏ အကောင့်နာမည် / Username** ကို ပို့ပေးပါ။"
-        )
-        return
 
-    # --- Scammer Name ---
-    if step == "waiting_scammer_name":
-        text = update.message.text.strip() if update.message.text else ""
-        state["scammer_name"] = text
+        tokens = raw.split()
+        username = ""
+        tg_id = ""
+        for t in tokens:
+            if t.startswith("@"):
+                username = t.lstrip("@")
+            elif not t.isdigit() and len(t) > 2:
+                username = t
+            elif t.isdigit():
+                tg_id = t
+
+        if not username or not tg_id:
+            await update.message.reply_text(
+                "❌ ပုံစံမမှန်ပါ။\n"
+                "Username နှင့် ID ကို အတူတကွ ပို့ပါ။\n"
+                "ဥပမာ: `@knllkk21 1283773`"
+            )
+            return
+
+        state["scammer_username"] = username
+        state["scammer_id"] = tg_id
+        state["scammer_name"] = f"@{username}"
         state["step"] = "waiting_evidence"
         await update.message.reply_text(
-            "✅ 3️⃣ **သက်သေအဖြစ် ပြောထားတဲ့စာ သို့မဟုတ် ငွေလွှဲထားတဲ့ ပြေစာ** ပို့ပါ"
+            f"✅ လက်ခံပြီးပါပြီ။\n👤 `@{username}`\n🆔 `{tg_id}`\n\n"
+            "📸 2️⃣ **သက်သေအဖြစ် ပြောထားတဲ့စာ သို့မဟုတ် ငွေလွှဲထားတဲ့ ပြေစာ** ပို့ပါ။",
+            parse_mode="Markdown"
         )
         return
 
@@ -406,7 +436,7 @@ async def receive_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         state["evidence"] = update.message.caption or update.message.text or "ပုံ/ဖိုင်"
         state["step"] = "waiting_phone"
         await update.message.reply_text(
-            "✅ 4️⃣ **လိမ်လည်သူ၏ KPay / Wave Pay Name နှင့် ဖုန်းနံပါတ်** ပို့ပေးပါ။"
+            "✅ 3️⃣ **လိမ်လည်သူ၏ KPay / Wave Pay Name နှင့် ဖုန်းနံပါတ်** ပို့ပေးပါ။"
         )
         return
 
@@ -416,7 +446,7 @@ async def receive_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if state.get("case", "").startswith("🎮"):
             state["step"] = "waiting_game_id"
             await update.message.reply_text(
-                "✅ 5️⃣ **အလိမ်ခံရသော PUBG / Mobile Legends ID နှင့် နာမည်** ပို့ပေးပါ။"
+                "✅ 4️⃣ **အလိမ်ခံရသော PUBG / Mobile Legends ID နှင့် နာမည်** ပို့ပေးပါ။"
             )
         else:
             await finalize_report(update, context, user_id, state)
@@ -435,7 +465,8 @@ async def finalize_report(update: Update, context: ContextTypes.DEFAULT_TYPE, us
         "reporter_id": user.id,
         "reporter_name": user.full_name,
         "case": state.get("case"),
-        "scammer_name": state.get("scammer_name"),
+        "scammer_username": state.get("scammer_username", ""),
+        "scammer_name": state.get("scammer_name", state.get("scammer_username", "")),
         "scammer_id": state.get("scammer_id", ""),
         "evidence": state.get("evidence"),
         "phone": state.get("phone"),
@@ -446,8 +477,8 @@ async def finalize_report(update: Update, context: ContextTypes.DEFAULT_TYPE, us
     admin_text = (
         f"🚨 **တိုင်ကြားချက် အသစ် #{report_id}**\n\n"
         f"📌 အမျိုးအစား: {state.get('case')}\n"
+        f"👤 လိမ်လည်သူ Username: `@{state.get('scammer_username', '-')}`\n"
         f"🆔 လိမ်လည်သူ Telegram ID: `{state.get('scammer_id', '-')}`\n"
-        f"👤 လိမ်လည်သူ: {state.get('scammer_name')}\n"
         f"📞 ဖုန်း: {state.get('phone', '-')}\n"
         f"🎮 Game ID: {state.get('game_id', '-')}\n"
         f"📝 အထောက်အထား: {state.get('evidence')}\n"
